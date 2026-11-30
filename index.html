@@ -2461,8 +2461,22 @@ function renderSettings() {
   if (adminTab) {
     const card = h("section", { class: "card" },
       h("h2", null, "User Management"),
-      h("div", { class: "h2sub" }, "Click ✎ to edit a user's access. New sign-ups appear as 'Pending' until you grant a role. You can also register someone yourself with a temporary password."),
-      h("div", { style: "margin:0 0 12px" }, h("button", { class: "primary", onclick: () => openRegisterUser() }, "+ Register a user")));
+      h("div", { class: "h2sub" }, "Click ✎ to edit a user's access. New sign-ups appear at the top as 'Pending' until you give them a role. You can also create an account for someone with a temporary password."),
+      h("div", { style: "margin:0 0 12px" }, h("button", { class: "primary", onclick: () => openRegisterUser() }, "+ Create account")));
+    // Self sign-up switch (config/app.allowSelfSignup): off hides "Create account" on the sign-in page. Saved and logged at once.
+    const suSw = mkSwitch(selfSignupOn(), false);
+    const suMsg = h("span", { class: "muted", style: "font-size:12.5px;margin-left:8px" }, "");
+    suSw.input.addEventListener("change", async () => {
+      const on = suSw.input.checked; suSw.input.disabled = true; suMsg.textContent = "Saving…";
+      try {
+        state.appCfg = await writeLogged("settings.save", "set", "config", "app", { allowSelfSignup: on, updatedBy: state.user.email, updatedAt: new Date().toISOString() },
+          state.appCfg || null, "Self sign-up " + (on ? "on" : "off"));
+        suMsg.textContent = "Saved ✓";
+      } catch (e) { suSw.input.checked = !on; suMsg.textContent = "Could not save: " + ((e && e.message) || e); }
+      suSw.input.disabled = false;
+    });
+    card.append(h("div", { class: "switchrow", style: "margin:0 0 12px" },
+      h("span", { class: "sl" }, "Let people create their own account (they start as Pending)"), suSw.el, suMsg));
     const holder = h("div", null, h("div", { class: "loading" }, "Loading users…"));
     card.append(holder);
     frag.append(card);
@@ -2473,7 +2487,8 @@ function renderSettings() {
           h("th", null, ""), h("th", null, "Name"), h("th", null, "Email"), h("th", null, "Role"),
           h("th", null, "Status"), h("th", null, "Access"))));
       const tb = h("tbody");
-      const docs = snap.docs.sort((a, b) => (a.data().email || "").localeCompare(b.data().email || ""));
+      const isPend = r => !r.role || r.role === "pending";   // Pending sign-ups first, then by email
+      const docs = snap.docs.sort((a, b) => (isPend(b.data()) - isPend(a.data())) || (a.data().email || "").localeCompare(b.data().email || ""));
       for (const d of docs) {
         const row = d.data(); const uid = d.id;
         const roleTxt = roleName(row.role);
@@ -2765,15 +2780,17 @@ function openUserEditor(uid, row) {
     ev.target.disabled = true; err.textContent = "";
     try {
       await writeLogged("user.delete", "delete", "users", uid, null, row, row.email || uid);
-      const invId = String(row.email || "").toLowerCase();
-      if (invId) {   // a registration that was never used would hand the access straight back
-        try { const s = await db.collection("invites").doc(invId).get(); if (s.exists) await writeLogged("user.registerRemoved", "delete", "invites", invId, null, s.data(), invId); } catch (_) {}
-      }
       close();
       renderApp();
     } catch (e2) { err.textContent = "Could not delete: " + ((e2 && e2.message) || e2); ev.target.disabled = false; delArmed = false; ev.target.textContent = "Delete user"; }
   } }, "Delete user");
   if (delBtn) { delBtn.style.marginRight = "auto"; delBtn.style.color = "var(--status-critical)"; }
+  // Send password reset: Firebase emails this person a link to choose a new password (logged; nothing else changes).
+  const resetBtn = (ownerRow || !row.email) ? null : h("button", { type: "button", title: "Email " + row.email + " a link to choose a new password", onclick: async ev => {
+    ev.target.disabled = true; err.className = "auth-err"; err.textContent = "";
+    try { await auth.sendPasswordResetEmail(row.email); logEvent("user.resetEmail", row.email); err.className = "auth-ok"; err.textContent = "Password reset email sent to " + row.email + "."; }
+    catch (e3) { err.textContent = "Could not send the email: " + friendlyAuthError(e3); ev.target.disabled = false; }
+  } }, "Send password reset");
 
   const drawer = h("div", { class: "drawer", role: "dialog" },
     h("h3", null, "Edit user"),
@@ -2786,12 +2803,13 @@ function openUserEditor(uid, row) {
     h("label", { class: "f" }, "Which country"), h("div", { class: "chkgrid" }, ctyBoxes.map(c => c.el)),
     h("div", { class: "switchrow" }, h("span", { class: "sl" }, "All Brand Access"), allBrandsSw.el),
     brandGrid,
+    resetBtn ? h("div", { style: "margin-top:12px" }, resetBtn) : null,
     err,
     h("div", { class: "actions" },
       delBtn,
       h("button", { onclick: close }, "Cancel"),
       h("button", { class: "primary", onclick: async ev => {
-        ev.target.disabled = true; err.textContent = "";
+        ev.target.disabled = true; err.className = "auth-err"; err.textContent = "";
         try {
           const patch = {
             name: nameIn.value.trim(),
@@ -2825,10 +2843,10 @@ function openUserEditor(uid, row) {
   }
 }
 
-/* ---- Register a user for someone else, with a temporary password ---- */
-// The login is created through a second Firebase connection, so the administrator stays signed in. The access that
-// login should get is saved as invites/{email}; the first time the person signs in (after confirming their email)
-// their profile is created from it and they are reminded to set their own password. The password is never stored.
+/* ---- Create an account for someone (same process as SyncCheck) ---- */
+// The login is created through a second Firebase connection, so the administrator stays signed in, and the profile
+// (role, countries, brands, active, locked) is written straight away: no invite, no email check, no forced password change.
+// The temporary password is shown only in this drawer; it is never stored or logged.
 function genTempPassword() {
   const A = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789";   // no look-alikes (0/O, 1/l/I)
   const a = new Uint32Array(10);
@@ -2841,11 +2859,19 @@ function openRegisterUser() {
   const emailIn = h("input", { type: "email", placeholder: "name@company.com", autocomplete: "off" });
   const pwIn = h("input", { type: "text", autocomplete: "off", spellcheck: "false" });
   pwIn.value = genTempPassword();
+  const resetCb = h("input", { type: "checkbox" });
+  resetCb.checked = true;
   const roleOptions = [];
+  // only an Administrator can create Administrators (a "Manage users & roles" role can't; the rules match)
+  if (state.user.role === "admin" || isOwner(state.user)) roleOptions.push(["admin", "Administrator"]);
   const execInfo = roleInfo("executive");
   if (execInfo && execInfo.active !== false) roleOptions.push(["executive", execInfo.name || "Executive"]);
-  roleOptions.push(...Object.entries(state.roles).filter(([i, r]) => i !== "executive" && r.active !== false).map(([i, r]) => [i, r.name || i]));
-  const roleSel = h("select", null, roleOptions.map(([v, t]) => h("option", { value: v }, t)));
+  roleOptions.push(...Object.entries(state.roles).filter(([i, r]) => i !== "executive" && r.active !== false).map(([i, r]) => [i, r.name || i]),
+    ["pending", "Pending (no access)"]);
+  const firstReal = roleOptions.find(([v]) => v !== "admin" && v !== "pending");
+  const roleSel = h("select", null, roleOptions.map(([v, t]) => h("option", { value: v, selected: firstReal && v === firstReal[0] ? "" : null }, t)));
+  const activeSw = mkSwitch(true, false);
+  const lockedSw = mkSwitch(false, false);
   const ctyBoxes = COUNTRIES.map(c => { const cb = h("input", { type: "checkbox" }); return { id: c.id, cb, el: h("label", null, cb, c.name) }; });
   const allBrandsSw = mkSwitch(true, false);
   const brandBoxes = BRAND_IDS.map(b => { const cb = h("input", { type: "checkbox" }); return { id: b, cb, el: h("label", null, cb, BRAND_NAMES[b]) }; });
@@ -2857,64 +2883,75 @@ function openRegisterUser() {
   const close = () => { overlay.remove(); drawer.remove(); };
   overlay.addEventListener("click", close);
 
-  const done = (email, name, pw, note) => {
+  const done = (email, name, pw, resetSent, note) => {
     const copy = h("button", { type: "button", onclick: async ev => { try { await navigator.clipboard.writeText(pw); ev.target.textContent = "Copied ✓"; } catch (_) { ev.target.textContent = "Select and copy it"; } } }, "Copy password");
     const shown = h("input", { type: "text", readonly: "", value: pw, style: "font-family:ui-monospace,Consolas,monospace;font-weight:700" });
     drawer.textContent = "";
     drawer.append(
       h("h3", null, "Account created ✓"),
-      h("div", { class: "dsub" }, "Pass these three steps to " + (name || email) + ". The temporary password is shown only here, so copy it now."),
+      h("div", { class: "dsub" }, "Pass these details to " + (name || email) + ". The temporary password is shown only here, so copy it now."),
       h("label", { class: "f" }, "Login email"), h("input", { type: "email", readonly: "", value: email }),
       h("label", { class: "f" }, "Temporary password"), shown, h("div", { style: "margin-top:8px" }, copy),
       h("ol", { style: "margin:16px 0 0;padding-left:20px;line-height:1.7;font-size:13.5px" },
-        h("li", null, "Open the email from the dashboard and click the link to confirm the address."),
-        h("li", null, "Sign in with the email and the temporary password above."),
-        h("li", null, "Set your own password when the dashboard asks.")),
+        h("li", null, "Sign in on this page with the email and the temporary password above."),
+        resetSent ? h("li", null, "Or open the email we just sent them and use the link to choose their own password first.") : null,
+        h("li", null, "They can change the password any time in My profile.")),
       note ? h("div", { class: "auth-err", style: "margin-top:12px" }, note) : null,
       h("div", { class: "actions" }, h("button", { class: "primary", onclick: () => { close(); renderApp(); } }, "Done")));
   };
 
   const drawer = h("div", { class: "drawer", role: "dialog" },
-    h("h3", null, "Register a user"),
-    h("div", { class: "dsub" }, "Creates the login for them with a temporary password. They confirm their email, sign in, and are reminded to set their own password."),
-    h("label", { class: "f" }, "Name"), nameIn,
+    h("h3", null, "Create account"),
+    h("div", { class: "dsub" }, "Creates their login with a temporary password and gives them access straight away."),
     h("label", { class: "f" }, "Email (their login)"), emailIn,
-    h("label", { class: "f" }, "Temporary password"), pwIn,
+    h("label", { class: "f" }, "Name"), nameIn,
+    h("label", { class: "f" }, "Temporary password (at least 8 characters, shown only here)"), pwIn,
     h("div", { style: "margin-top:6px" }, h("button", { type: "button", onclick: () => { pwIn.value = genTempPassword(); } }, "↻ Another password")),
+    h("label", { style: "display:flex;gap:8px;align-items:center;margin-top:12px;font-size:13.5px" }, resetCb, "Also email them a link to set their own password"),
     h("label", { class: "f" }, "User Role"), roleSel,
     h("div", { class: "dsub", style: "margin:6px 0 0" }, "The role decides what they see: store cycle count, warehouse stock take, or both. Roles are set up in Role Management."),
     h("label", { class: "f" }, "Which country"), h("div", { class: "chkgrid" }, ctyBoxes.map(c => c.el)),
     h("div", { class: "dsub", style: "margin:6px 0 0" }, "Applies to whatever the role can see, stores or warehouse."),
     h("div", { class: "switchrow" }, h("span", { class: "sl" }, "All Brand Access"), allBrandsSw.el),
     brandGrid,
+    h("div", { class: "switchrow" }, h("span", { class: "sl" }, "Active"), activeSw.el),
+    h("div", { class: "switchrow" }, h("span", { class: "sl" }, "Locked"), lockedSw.el),
     err,
     h("div", { class: "actions" },
       h("button", { onclick: close }, "Cancel"),
       h("button", { class: "primary", onclick: async ev => {
         err.textContent = "";
-        const name = nameIn.value.trim(), email = emailIn.value.trim().toLowerCase(), pw = pwIn.value;
-        const countries = ctyBoxes.filter(c => c.cb.checked).map(c => c.id);
+        const name = nameIn.value.trim(), email = emailIn.value.trim().toLowerCase(), pw = pwIn.value, role = roleSel.value;
+        const countries = role === "admin" ? COUNTRIES.map(c => c.id) : ctyBoxes.filter(c => c.cb.checked).map(c => c.id);
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { err.textContent = "Enter a valid email address."; return; }
+        if (email === ADMIN_EMAIL.toLowerCase()) { err.textContent = "That is the owner account."; return; }
         if (pw.length < 8) { err.textContent = "The temporary password needs at least 8 characters."; return; }
-        if (!roleSel.value) { err.textContent = "Create a role first (Role Management below)."; return; }
-        if (!countries.length) { err.textContent = "Tick at least one country."; return; }
+        if (!role) { err.textContent = "Pick a role."; return; }
+        if (role !== "pending" && !countries.length) { err.textContent = "Tick at least one country."; return; }
         ev.target.disabled = true;
         let created = false;
         try {
           const reg = firebase.apps.find(a => a.name === "register") || firebase.initializeApp(FIREBASE_CONFIG, "register");
           const cred = await reg.auth().createUserWithEmailAndPassword(email, pw);
           created = true;
-          try { if (name) await cred.user.updateProfile({ displayName: name }); await cred.user.sendEmailVerification(); }
+          const uid = cred.user.uid;
+          try { if (name) await cred.user.updateProfile({ displayName: name }); } catch (_) {}
           finally { await reg.auth().signOut(); }
-          await writeLogged("user.register", "set", "invites", email, {
-            email, name, role: roleSel.value, countries,
+          await writeLogged("user.create", "set", "users", uid, {
+            name, email, role, countries,
             allBrands: allBrandsSw.input.checked, brands: brandBoxes.filter(b => b.cb.checked).map(b => b.id),
-            mustChangePw: true, createdBy: state.user.email, createdAt: new Date().toISOString(),
+            active: activeSw.input.checked, locked: lockedSw.input.checked,
+            created: new Date().toISOString(), createdBy: state.user.email,
           }, null, email);
-          done(email, name, pw, "");
+          let resetSent = false, note = "";
+          if (resetCb.checked) {
+            try { await auth.sendPasswordResetEmail(email); resetSent = true; logEvent("user.resetEmail", email); }
+            catch (e3) { note = "The account is ready, but the email with the password link could not be sent (" + ((e3 && e3.message) || e3) + "). Use Send password reset with ✎ later."; }
+          }
+          done(email, name, pw, resetSent, note);
         } catch (e2) {
           const code = (e2 && e2.code) || "";
-          if (created) done(email, name, pw, "The login was created, but its access could not be saved (" + ((e2 && e2.message) || e2) + "). It will show as Pending after they sign in: set the role with ✎ then.");
+          if (created) done(email, name, pw, false, "The login was created, but its access could not be saved (" + ((e2 && e2.message) || e2) + "). It will show as Pending after they sign in: set the role with ✎ then.");
           else {
             err.textContent = /email-already-in-use/.test(code) ? "This email already has an account. Find it in the list and use ✎ to change its access."
               : /weak-password/.test(code) ? "That password is too weak. Use ↻ for another one."
@@ -2928,43 +2965,6 @@ function openRegisterUser() {
   document.body.append(overlay, drawer);
   syncBrandGrid();
   setTimeout(() => nameIn.focus(), 0);
-}
-// Shown after sign-in while the profile still carries mustChangePw (set when an administrator registered the account).
-function showTempPwReminder() {
-  const p1 = h("input", { type: "password", autocomplete: "new-password", placeholder: "New password" });
-  const p2 = h("input", { type: "password", autocomplete: "new-password", placeholder: "Type it again" });
-  const err = h("div", { class: "auth-err" }, "");
-  const overlay = h("div", { class: "overlay" });
-  const close = () => { overlay.remove(); drawer.remove(); };
-  const save = h("button", { class: "primary", onclick: async () => {
-    err.textContent = "";
-    if (p1.value.length < 8) { err.textContent = "Use at least 8 characters."; return; }
-    if (p1.value !== p2.value) { err.textContent = "The two passwords are not the same."; return; }
-    save.disabled = true;
-    try {
-      await auth.currentUser.updatePassword(p1.value);
-      p1.value = ""; p2.value = "";
-      try { await writeLogged("account.passwordChanged", "update", "users", state.user.uid, { mustChangePw: false }, state.user, state.user.email); } catch (_) {}
-      state.user.mustChangePw = false;
-      drawer.textContent = "";
-      drawer.append(h("h3", null, "Password changed ✓"), h("div", { class: "dsub" }, "Use your new password from now on."),
-        h("div", { class: "actions" }, h("button", { class: "primary", onclick: close }, "Continue")));
-    } catch (e) {
-      save.disabled = false;
-      const code = (e && e.code) || "";
-      err.textContent = /requires-recent-login/.test(code) ? "For safety, sign out, sign in again with the temporary password, then change it straight away."
-        : /weak-password/.test(code) ? "That password is too weak. Choose a longer one." : "Could not change the password: " + ((e && e.message) || e);
-    }
-  } }, "Change password");
-  const drawer = h("div", { class: "drawer", role: "dialog" },
-    h("h3", null, "Set your own password"),
-    h("div", { class: "dsub" }, "You signed in with a temporary password that someone else created for you. Please change it now so only you know it."),
-    h("label", { class: "f" }, "New password"), pwField(p1),
-    h("label", { class: "f" }, "New password again"), pwField(p2),
-    err,
-    h("div", { class: "actions" }, h("button", { onclick: close }, "Remind me next time"), save));
-  document.body.append(overlay, drawer);
-  setTimeout(() => p1.focus(), 0);
 }
 
 /* ============================== APP RENDER + REFRESH ============================== */
@@ -3624,8 +3624,7 @@ function showLogin(mode) {   // mode: 'signin' | 'signup' | 'reset'
         const cred = await auth.createUserWithEmailAndPassword(email.value.trim(), pass.value);
         try { await cred.user.updateProfile({ displayName: name.value.trim() }); } catch (_) {}
         sessionStorage.setItem("cc.signupName", name.value.trim());
-        await cred.user.sendEmailVerification();
-        // onAuthStateChanged routes to the verify screen
+        // onAuthStateChanged creates the profile as Pending straight away (no email verification step)
       } else {
         await auth.sendPasswordResetEmail(email.value.trim());
         err.className = "auth-ok";
@@ -3637,7 +3636,7 @@ function showLogin(mode) {   // mode: 'signin' | 'signup' | 'reset'
   email.addEventListener("keydown", onEnter); pass.addEventListener("keydown", onEnter);
   authCard(
     h("h1", null, mode === "signin" ? "Sign in" : mode === "signup" ? "Create your account" : "Reset your password"),
-    h("div", { class: "asub" }, mode === "signin" ? "Use your work email to open the report." : mode === "signup" ? "An Administrator approves new accounts." : "We'll email you a link to set a new password."),
+    h("div", { class: "asub" }, mode === "signin" ? "Sign in with the account your Administrator created for you." : mode === "signup" ? "An Administrator approves new accounts before they can see anything." : "We'll email you a link to set a new password."),
     mode === "signup" ? h("label", null, "Name") : null,
     mode === "signup" ? name : null,
     h("label", null, "Email"), email,
@@ -3646,36 +3645,29 @@ function showLogin(mode) {   // mode: 'signin' | 'signup' | 'reset'
     h("button", { class: "abtn", onclick: doSubmit }, mode === "signin" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"),
     err,
     h("div", { class: "auth-links" },
-      mode === "signin" ? h("a", { href: "#", onclick: e => { e.preventDefault(); showLogin("signup"); } }, "Create account")
+      mode === "signin" ? (selfSignupOn() ? h("a", { href: "#", onclick: e => { e.preventDefault(); showLogin("signup"); } }, "Create account") : h("span"))
                         : h("a", { href: "#", onclick: e => { e.preventDefault(); showLogin("signin"); } }, "Back to sign in"),
       mode === "signin" ? h("a", { href: "#", onclick: e => { e.preventDefault(); showLogin("reset"); } }, "Forgot password?") : null),
-    mode === "signup" ? h("div", { class: "auth-note" }, "You'll receive a verification email. After verifying, an Administrator must approve your account before you can see the reports.") : null,
   );
 }
-
-function showVerify(user) {
-  const msg = h("div", { class: "auth-ok" }, "");
-  authCard(
-    h("h1", null, "Verify your email"),
-    h("div", { class: "asub" }, "We sent a verification link to " + user.email),
-    h("div", { class: "auth-note" }, "Open the email and click the link, then come back here."),
-    h("button", { class: "abtn", onclick: async () => {
-      await user.reload();
-      if (auth.currentUser && auth.currentUser.emailVerified) route(auth.currentUser);
-      else { msg.className = "auth-err"; msg.textContent = "Not verified yet — check your inbox (and spam folder)."; }
-    } }, "I've verified — continue"),
-    msg,
-    h("div", { class: "auth-links" },
-      h("a", { href: "#", onclick: async e => { e.preventDefault(); try { await user.sendEmailVerification(); msg.className = "auth-ok"; msg.textContent = "Verification email re-sent."; } catch (er) { msg.className = "auth-err"; msg.textContent = friendlyAuthError(er); } } }, "Resend email"),
-      h("a", { href: "#", onclick: e => { e.preventDefault(); signOutLogged(); } }, "Sign out")),
-  );
-}
+// Settings → User Management switch (config/app.allowSelfSignup); on unless an Administrator turned it off.
+function selfSignupOn() { return !(state.appCfg && state.appCfg.allowSelfSignup === false); }
 
 function showPending(prof) {
   authCard(
-    h("h1", null, "Awaiting approval"),
+    h("h1", null, "Waiting for approval"),
     h("div", { class: "asub" }, "Signed in as " + prof.email),
-    h("div", { class: "auth-note" }, "Your account is verified but not yet approved. An Administrator needs to assign you a role in Settings → Roles before you can view the reports."),
+    h("div", { class: "auth-note" }, "An Administrator needs to give you a role before you can see the reports."),
+    h("button", { class: "abtn", onclick: () => location.reload() }, "Check again"),
+    h("div", { class: "auth-links" }, h("a", { href: "#", onclick: e => { e.preventDefault(); signOutLogged(); } }, "Sign out")),
+  );
+}
+
+function showNoCountry(prof) {
+  authCard(
+    h("h1", null, "No country access yet"),
+    h("div", { class: "asub" }, "Signed in as " + prof.email),
+    h("div", { class: "auth-note" }, "Ask an Administrator to tick Singapore and/or Malaysia for your account."),
     h("button", { class: "abtn", onclick: () => location.reload() }, "Check again"),
     h("div", { class: "auth-links" }, h("a", { href: "#", onclick: e => { e.preventDefault(); signOutLogged(); } }, "Sign out")),
   );
@@ -3703,31 +3695,24 @@ async function ensureProfile(user) {
   const ref = db.collection("users").doc(user.uid);
   const snap = await ref.get();
   if (snap.exists) return Object.assign({ uid: user.uid }, snap.data());
+  // No profile yet = a self sign-up (an Administrator's "Create account" writes the profile itself): it starts as Pending.
   const isBoss = (user.email || "").toLowerCase() === ADMIN_EMAIL.toLowerCase();
-  // An administrator may have registered this login already: invites/{email} then says which access it starts with.
-  const invId = String(user.email || "").toLowerCase();
-  let inv = null;
-  if (!isBoss) { try { const s = await db.collection("invites").doc(invId).get(); if (s.exists) inv = s.data(); } catch (_) {} }
   const prof = {
-    name: (inv && inv.name) || sessionStorage.getItem("cc.signupName") || user.displayName || "",
+    name: sessionStorage.getItem("cc.signupName") || user.displayName || "",
     email: user.email,
-    role: isBoss ? "admin" : inv ? inv.role : "pending",
-    countries: isBoss ? COUNTRIES.map(c => c.id) : inv ? (inv.countries || []) : [],
-    allBrands: inv ? inv.allBrands !== false : true, brands: inv ? (inv.brands || []) : [],
+    role: isBoss ? "admin" : "pending",
+    countries: isBoss ? COUNTRIES.map(c => c.id) : [],
+    allBrands: true, brands: [],
     active: true, locked: false,
     created: new Date().toISOString(),
   };
-  if (inv) prof.mustChangePw = true;   // registered with a temporary password: remind them to set their own
   const saved = await writeLogged("account.signup", "set", "users", user.uid, prof, null, user.email);
-  if (inv) { try { await writeLogged("user.registerUsed", "delete", "invites", invId, null, inv, invId); } catch (_) {} }   // an invite works once
   return Object.assign({ uid: user.uid }, saved);
 }
 
 async function route(user) {
   if (!user) { state.user = null; showLogin("signin"); return; }
-  if (!user.emailVerified) { showVerify(user); return; }
   try {
-    await user.getIdToken(true);   // refresh token so email_verified is current in security rules
     const prof = await ensureProfile(user);
     try { await loadRoles(); } catch (_) { state.roles = {}; }
     // Owner lock: the owner login always gets full Administrator access, whatever its profile says (the rules match).
@@ -3741,9 +3726,10 @@ async function route(user) {
       if (!prof.logViewer) { state.user = null; showPending(prof); return; }
       prof.logOnly = true;
     }
+    // gates in the same order as SyncCheck: locked, inactive, waiting for approval, then no country ticked
+    if (!prof.logOnly && !isOwner(user) && prof.role !== "admin" && !(prof.countries || []).length) { state.user = null; showNoCountry(prof); return; }
     state.user = prof;
     startApp();
-    if (prof.mustChangePw) showTempPwReminder();
     // one "signed in" log entry per browser tab session
     let seen = null; try { seen = sessionStorage.getItem("cc.signedIn"); } catch (_) {}
     if (seen !== user.uid) { try { sessionStorage.setItem("cc.signedIn", user.uid); } catch (_) {} logEvent("account.signin"); }
@@ -3766,6 +3752,8 @@ async function initAuth() {
     firebase.initializeApp(FIREBASE_CONFIG);
     auth = firebase.auth();
     db = firebase.firestore();
+    // config/app is readable before sign-in: it says whether the "Create account" link is shown (allowSelfSignup, default on)
+    try { const c = await db.collection("config").doc("app").get(); if (c.exists) state.appCfg = c.data() || {}; } catch (_) {}
     auth.onAuthStateChanged(route);
   } catch (e) {
     authCard(h("h1", null, "Sign-in unavailable"),
