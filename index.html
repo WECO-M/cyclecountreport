@@ -792,7 +792,6 @@
   .epcsum { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 12px; color: var(--muted); font-size: 12.5px; }
   .epcmono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; word-break: break-all; }
   section.card h2.epcmono { font-size: 15px; }
-  .roletbl tr.epcsale td { font-weight: 700; }
 
   /* ---------- warehouse section ---------- */
   body.sec-wh .filters, body.sec-wh .phmeta, body.sec-wh .phtools, body.sec-wh #bannerSlot { display: none; }
@@ -3143,7 +3142,7 @@ function renderEpc() {
     } else {
       card.append(h("div", { class: "matrix-scroll" }, h("table", { class: "roletbl" },
         h("thead", null, h("tr", null, ["Date & time", "Event", "Location", "Location type", "Document no", "SKU", "Country"].map(t => h("th", null, t)))),
-        h("tbody", null, rows.map(x => h("tr", { class: EPC_SALE.test(x[1]) ? "epcsale" : null },
+        h("tbody", null, rows.map(x => h("tr", null,
           h("td", { class: "epcmono" }, x[7]), h("td", null, x[1]), h("td", null, x[5]), h("td", null, x[6]), h("td", { class: "epcmono" }, x[2]), h("td", { class: "epcmono" }, x[3]), h("td", null, x[4])))))));
     }
     frag.append(card);
