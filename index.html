@@ -783,6 +783,17 @@
     padding: 5px 10px; border-radius: 8px; background: var(--chip-warn); color: var(--ink); font-size: 11.5px; font-weight: 700;
   }
 
+  /* ---------- EPC history section (1 Dec 2026) ---------- */
+  body.sec-epc .filters, body.sec-epc .phmeta, body.sec-epc .phtools, body.sec-epc #bannerSlot { display: none; }
+  .epcbar { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  .epcbar input.epcq { flex: 1 1 auto; min-width: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+  .epcbar button { flex: none; }
+  .epcnote { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+  .epcsum { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+  .epcmono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-variant-numeric: tabular-nums; word-break: break-all; }
+  section.card h2.epcmono { font-size: 15px; }
+  .roletbl tr.epcsale td { font-weight: 700; }
+
   /* ---------- warehouse section ---------- */
   body.sec-wh .filters, body.sec-wh .phmeta, body.sec-wh .phtools, body.sec-wh #bannerSlot { display: none; }
   .whgrid { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(0,1fr); gap: 18px; align-items: start; }
@@ -970,7 +981,7 @@
       <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M18.6 9.2A7 7 0 1 0 19 12"/><path d="M19.4 5.2v4.2h-4.2"/><path d="M9.2 12.2l2 2 3.8-4"/></svg></span>
       <div><div class="t1">Cycle Count Report</div><div class="t2">IORA Group</div></div>
     </div>
-    <div class="secsw" id="secSw" role="group" aria-label="Section" style="display:none"><button type="button" data-sec="stores">Stores</button><button type="button" data-sec="wh">Warehouse</button></div>
+    <div class="secsw" id="secSw" role="group" aria-label="Section" style="display:none"><button type="button" data-sec="stores">Stores</button><button type="button" data-sec="wh">Warehouse</button><button type="button" data-sec="epc">EPC history</button></div>
     <div class="tb-right">
       <div class="secsw ctysw" id="ctySw" role="group" aria-label="Country" style="display:none"></div>
       <button id="btnTheme" class="iconbtn" title="Theme">◐</button>
@@ -1150,7 +1161,13 @@ function canWarehouse() {
   const ri = roleInfo(state.user.role);
   return !!(ri && ri.active !== false && ri.perms && ri.perms.viewWarehouse === true);
 }
-function section() { return !canStores() ? "wh" : !canWarehouse() ? "stores" : state.section; }
+// EPC history (third section): only for Administrators and roles with "View EPC history" ON (canEpc, v2-epc.js).
+function section() {
+  if (state.section === "epc" && canEpc()) return "epc";
+  if (!canStores()) return !canWarehouse() && canEpc() ? "epc" : "wh";
+  if (!canWarehouse()) return "stores";
+  return state.section === "epc" ? "stores" : state.section;
+}
 
 function brandAllowed(sheet) {
   if (!FIREBASE_CONFIG || !state.user || state.user.role === "admin") return true;
@@ -2053,7 +2070,7 @@ document.addEventListener("click", () => {
 
 function renderTabs() {
   tabsEl.textContent = "";
-  if (state.view !== "dash" || section() === "wh") return;
+  if (state.view !== "dash" || section() !== "stores") return;
   const brands = activeBrands();
   const mkTab = (id, label, flags) => {
     const b = h("button", { class: "tab" + (state.active === id ? " active" : ""), onclick: () => { state.active = id; localStorage.setItem("cc.tab", id); renderApp(); } }, label);
@@ -2658,6 +2675,7 @@ function openRoleEditor(roleId, data) {
   const pSeeStores = mkSwitch(!(data.perms && data.perms.viewStores === false), false);
   const pSeeWh = mkSwitch(!!(data.perms && data.perms.viewWarehouse === true), false);
   const pEditWh = mkSwitch(!!(data.perms && data.perms.editWarehouse), false);
+  const pEpc = mkSwitch(!!(data.perms && data.perms.epcHistory === true), false);
   const err = h("div", { class: "auth-err" }, "");
   const overlay = h("div", { class: "overlay" });
   const close = () => { overlay.remove(); drawer.remove(); };
@@ -2684,6 +2702,7 @@ function openRoleEditor(roleId, data) {
     h("label", { class: "f" }, "What this role can see"),
     h("div", { class: "switchrow" }, h("span", { class: "sl" }, "View store cycle count"), pSeeStores.el),
     h("div", { class: "switchrow" }, h("span", { class: "sl" }, "View warehouse stock take"), pSeeWh.el),
+    h("div", { class: "switchrow" }, h("span", { class: "sl" }, "View EPC history (live SWIMS search)"), pEpc.el),
     h("label", { class: "f" }, "What this role can change"),
     h("div", { class: "switchrow" }, h("span", { class: "sl" }, "Edit weekly adjustments"), pAdj.el),
     h("div", { class: "switchrow" }, h("span", { class: "sl" }, "Manage store layout (reorder / hide)"), pStores.el),
@@ -2704,7 +2723,7 @@ function openRoleEditor(roleId, data) {
         ev.target.disabled = true;
         const doc = {
           name, active: activeSw.input.checked,
-          perms: { editAdjustments: pAdj.input.checked, manageStores: pStores.input.checked, manageUsers: pUsers.input.checked, viewStores: pSeeStores.input.checked, viewWarehouse: pSeeWh.input.checked, editWarehouse: pEditWh.input.checked },
+          perms: { editAdjustments: pAdj.input.checked, manageStores: pStores.input.checked, manageUsers: pUsers.input.checked, viewStores: pSeeStores.input.checked, viewWarehouse: pSeeWh.input.checked, editWarehouse: pEditWh.input.checked, epcHistory: pEpc.input.checked },
           updatedBy: state.user.email, updatedAt: new Date().toISOString(),
         };
         try {
@@ -3030,6 +3049,108 @@ userChip.addEventListener("click", ev => {
 document.addEventListener("click", ev => { if (!userWrap.contains(ev.target)) closeUserMenu(); });
 addEventListener("keydown", e => { if (e.key === "Escape") closeUserMenu(); });
 
+/* ============================== v2: EPC HISTORY (live search) ============================== */
+// Any EPC's SWIMS movement history (inventory_history_report), looked up live through the Cycle Count
+// Apps Script web app (C:\Users\thian\iora-cyclecount\histapi\Code.gs). Same design as SyncCheck's EPC history (Monday).
+// Who can use it: Administrators, and roles whose "View EPC history" switch (perms.epcHistory) an Administrator turned ON.
+// The web app checks the same thing again with the person's own sign-in, so hiding the button is not the only lock.
+const EPC_API = "https://script.google.com/macros/s/AKfycbzv4uaPorUxLlcFAG_07cor2tYsv1u9zzTv9w3wQWwqltgkgUZxn6qpPeepuIpo2bVTRg/exec";   // Apps Script "Cycle Count EPC History" v1 (1 Dec 2026); "" = "being set up"
+const EPC_MAX = 20;
+function canEpc() {
+  if (!FIREBASE_CONFIG) return true;
+  if (!state.user || state.user.logOnly) return false;
+  if (state.user.role === "admin") return true;
+  const ri = roleInfo(state.user.role);
+  return !!(ri && ri.active !== false && ri.perms && ri.perms.epcHistory === true);
+}
+state.epc = { q: "", busy: false, res: null, left: undefined };
+const epcTerms = s => Array.from(new Set(String(s || "").toUpperCase().split(/[\s,;]+/).filter(Boolean)));
+const EPC_SALE = /^(POS Sale|ECOM Sale Checkout)$/;
+
+async function epcFetch(epcs) {   // one POST; the sign-in token goes in the body, never in the address
+  const idToken = auth && auth.currentUser ? await auth.currentUser.getIdToken() : "";
+  const r = await fetch(EPC_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ idToken, epcs }) });
+  return r.json();
+}
+async function runEpc() {
+  const st = state.epc;
+  if (st.busy || !EPC_API) return;
+  const epcs = epcTerms(st.q);
+  const bad = epcs.filter(e => !/^[0-9A-Z]{16,32}$/.test(e));
+  if (!epcs.length) st.res = { error: "Type or paste at least one full EPC." };
+  else if (bad.length) st.res = { error: "Use full EPCs only (16 to 32 letters and digits). Check: " + bad.slice(0, 3).join(", ") + (bad.length > 3 ? " …" : "") };
+  else if (epcs.length > EPC_MAX) st.res = { error: "Up to " + EPC_MAX + " EPCs per search. You typed " + epcs.length + "." };
+  else {
+    st.busy = true; st.res = null; renderApp();
+    try {
+      const j = await epcFetch(epcs);
+      st.res = j && !j.error ? j : { error: (j && j.error) || "No answer from the history search." };
+      if (j && j.left !== undefined) st.left = j.left;
+    } catch (_) { st.res = { error: "Could not reach the history search. Check the connection and try again." }; }
+    st.busy = false;
+  }
+  renderApp();
+}
+function epcCsv(res) {
+  const esc = v => { v = v == null ? "" : String(v); if (/^-?\d{11,}$/.test(v.replace(/\s/g, ""))) return '"=""' + v + '"""'; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return [["epc", "date_time_sg_my", "event", "location", "location_type", "document_no", "sku", "country"].join(",")]
+    .concat(res.rows.map(x => [x[0], x[7], x[1], x[5], x[6], x[2], x[3], x[4]].map(esc).join(","))).join("\r\n");
+}
+function epcDownload(name, text) {
+  const a = h("a", { href: URL.createObjectURL(new Blob(["\ufeff" + text], { type: "text/csv;charset=utf-8" })), download: name });
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function renderEpc() {
+  const frag = document.createDocumentFragment();
+  const st = state.epc;
+  if (!canEpc()) { frag.append(h("div", { class: "loading" }, "EPC history is not part of your role. Ask an Administrator to switch on “View EPC history” for your role.")); return frag; }
+  const box = h("section", { class: "card" }, h("h2", null, "EPC movement history"),
+    h("div", { class: "h2sub" }, "Any EPC in SWIMS: tag printing, warehouse receipt, transfers, cycle counts, stock takes, sales, returns and adjustments, newest first. Paste up to " + EPC_MAX + " full EPCs (space, comma or new line), then press Search. Each search looks up BigQuery live and takes about 10 to 30 seconds."));
+  frag.append(box);
+  if (!EPC_API) { box.append(h("div", { class: "loading" }, "EPC history search is being set up. There is nothing to search yet.")); return frag; }
+  const inp = h("input", { type: "text", class: "epcq", autocomplete: "off", spellcheck: "false", placeholder: "Full EPC, e.g. AA0000000000000000802450", "aria-label": "EPCs to look up" });
+  inp.value = st.q; inp.disabled = st.busy;
+  const go = () => { st.q = inp.value; runEpc(); };
+  inp.addEventListener("input", () => { st.q = inp.value; });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); go(); } });
+  const btn = h("button", { class: "primary", type: "button" }, st.busy ? "Searching…" : "Search");
+  btn.disabled = st.busy; btn.addEventListener("click", go);
+  box.append(h("div", { class: "epcbar" }, inp, btn));
+  if (st.left !== undefined) box.append(h("div", { class: "epcnote" }, st.left + " searches left for you today. Searching the same EPCs again within an hour does not count."));
+  if (st.busy) { box.append(h("div", { class: "loading" }, "Looking up SWIMS history in BigQuery…")); return frag; }
+  const res = st.res;
+  if (!res) { box.append(h("div", { class: "epcnote" }, "Paste an EPC above and press Search.")); return frag; }
+  if (res.error) { box.append(h("div", { class: "auth-err" }, res.error)); return frag; }
+  const nf = n => Number(n).toLocaleString("en-GB");
+  const exp = h("button", { type: "button" }, "Export CSV");
+  exp.addEventListener("click", () => epcDownload("CycleCount_EPC_history_" + (res.asOf || "") + ".csv", epcCsv(res)));
+  box.append(h("div", { class: "epcsum" },
+    h("span", null, nf(res.rows.length) + " event" + (res.rows.length === 1 ? "" : "s") + " for " + res.epcs.length + " EPC" + (res.epcs.length === 1 ? "" : "s") +
+      (res.countries && res.countries.length < 2 ? " · " + res.countries.join(", ") + " only (your access)" : "") + (res.truncated ? " · showing the newest 3,000" : "") + ". Times are SG/MY time."),
+    res.rows.length ? exp : null));
+  const by = new Map(res.epcs.map(e => [e, []]));
+  for (const x of res.rows) { if (!by.has(x[0])) by.set(x[0], []); by.get(x[0]).push(x); }
+  for (const [epc, rows] of by) {
+    const sku = (rows.find(x => x[3]) || [])[3] || "";
+    const sale = rows.find(x => EPC_SALE.test(x[1]));
+    const sub = !rows.length ? "No SWIMS history found (since 2024, in your countries)"
+      : nf(rows.length) + " event" + (rows.length === 1 ? "" : "s") + (sku ? " · " + sku : "") + " · latest: " + rows[0][1] + (rows[0][5] ? " at " + rows[0][5] : "") + ", " + rows[0][7].slice(0, 10)
+        + (sale ? " · sold " + sale[7].slice(0, 10) + (sale[5] ? " at " + sale[5] : "") : "");
+    const card = h("section", { class: "card" }, h("h2", { class: "epcmono" }, epc), h("div", { class: "h2sub" }, sub));
+    if (!rows.length) {
+      card.append(h("div", { class: "epcnote" }, "SWIMS history has no record of this EPC. Check the EPC, or it may belong to a country outside your access. Some older EPCs are also missing from the SWIMS history table."));
+    } else {
+      card.append(h("div", { class: "matrix-scroll" }, h("table", { class: "roletbl" },
+        h("thead", null, h("tr", null, ["Date & time", "Event", "Location", "Location type", "Document no", "SKU", "Country"].map(t => h("th", null, t)))),
+        h("tbody", null, rows.map(x => h("tr", { class: EPC_SALE.test(x[1]) ? "epcsale" : null },
+          h("td", { class: "epcmono" }, x[7]), h("td", null, x[1]), h("td", null, x[5]), h("td", null, x[6]), h("td", { class: "epcmono" }, x[2]), h("td", { class: "epcmono" }, x[3]), h("td", null, x[4])))))));
+    }
+    frag.append(card);
+  }
+  return frag;
+}
+
 /* ============================== v2: WAREHOUSE STOCK TAKE ============================== */
 // One stock take = one brand in one country, counted in rounds (Count 1, 2, 3…). The four adjustment
 // numbers are typed in by hand for now. Data: Firestore whData/{country} (from BigQuery) and whAdjustments.
@@ -3041,7 +3162,7 @@ const WH_FIELDS = [
   ["qtyCheckOutZ", "Check Out (Z)", "checked out from Z-staging"],
 ];
 const WH_SAMPLE = { SG: [], MY: [] };   // no made-up stock takes: the list holds only what the BigQuery feed published
-state.section = localStorage.getItem("cc.section") === "wh" ? "wh" : "stores";
+state.section = (() => { try { const s = localStorage.getItem("cc.section"); return s === "wh" || s === "epc" ? s : "stores"; } catch (_) { return "stores"; } })();
 state.wh = {};        // countryId -> { takes, sample, loadedAt }
 state.whAdj = {};     // countryId -> { docId -> adjustment }
 state.whSel = null;   // id of the stock take open in the detail panel
@@ -3093,13 +3214,15 @@ async function saveWhAdj(c, t, patch, quiet) {
 }
 function renderSecSwitch() {
   const el = document.getElementById("secSw");
-  const both = canStores() && canWarehouse();
-  el.style.display = both && state.view === "dash" && (state.user || !FIREBASE_CONFIG) && !(state.user && state.user.logOnly) ? "" : "none";
-  for (const b of el.querySelectorAll("button")) b.classList.toggle("on", b.dataset.sec === section());
+  // a button per section this login may open; the switch shows only when there are two or more
+  const ok = { stores: canStores(), wh: canWarehouse(), epc: canEpc() };
+  const n = Object.values(ok).filter(Boolean).length;
+  el.style.display = n > 1 && state.view === "dash" && (state.user || !FIREBASE_CONFIG) && !(state.user && state.user.logOnly) ? "" : "none";
+  for (const b of el.querySelectorAll("button")) { b.style.display = ok[b.dataset.sec] ? "" : "none"; b.classList.toggle("on", b.dataset.sec === section()); }
 }
 document.getElementById("secSw").addEventListener("click", ev => {
   const b = ev.target.closest("button"); if (!b) return;
-  state.section = b.dataset.sec; localStorage.setItem("cc.section", state.section);
+  state.section = b.dataset.sec; try { localStorage.setItem("cc.section", state.section); } catch (_) {}
   if (state.section === "wh") state.wh = {};   // opening Warehouse always fetches the latest stock takes
   renderApp();
   if (section() === "stores") ensureCountryData();
@@ -3235,6 +3358,7 @@ function v2Title(box, where) {
   let eyebrow, title, sub;
   if (state.view === "settings") { eyebrow = "Account"; title = where; sub = ""; }
   else if (section() === "wh") { eyebrow = "Warehouse · " + country().name; title = "Warehouse stock take"; sub = ""; }
+  else if (section() === "epc") { eyebrow = "SWIMS · live search"; title = "EPC history"; sub = ""; }
   else {
     let wk = null;
     for (const b of activeBrands()) for (const w of b.weeks) if (!wk || w.serial > wk.serial) wk = w;
@@ -3246,7 +3370,7 @@ function v2Title(box, where) {
 function renderCtySwitch() {
   const el = document.getElementById("ctySw"), allowed = allowedCountries();
   el.textContent = "";
-  el.style.display = allowed.length > 1 && state.view === "dash" && (state.user || !FIREBASE_CONFIG) && !(state.user && state.user.logOnly) ? "" : "none";
+  el.style.display = allowed.length > 1 && state.view === "dash" && section() !== "epc" && (state.user || !FIREBASE_CONFIG) && !(state.user && state.user.logOnly) ? "" : "none";   // EPC history searches every country on the profile
   for (const c of allowed) el.append(h("button", { type: "button", class: c.id === state.country ? "on" : null, title: c.name, onclick: () => {
     if (c.id === state.country) return;
     state.country = c.id; localStorage.setItem("cc.country", c.id); state.view = "dash"; state.whSel = null;
@@ -3344,6 +3468,7 @@ function renderApp() {
   // My profile / Settings pages: hide the dashboard's header (country, "Updated…", data source, Refresh)
   document.body.classList.toggle("in-settings", state.view === "settings" && !!state.user);
   document.body.classList.toggle("sec-wh", state.view !== "settings" && section() === "wh");
+  document.body.classList.toggle("sec-epc", state.view !== "settings" && section() === "epc");
   renderSecSwitch(); renderCtySwitch();
   // The activity log locks again as soon as you leave it.
   if (!(state.view === "settings" && state.settingsTab === "audit")) { state.auditUntil = 0; state.audit = null; }
@@ -3371,6 +3496,7 @@ function renderApp() {
     renderTitle();
   }
   if (section() === "wh") { contentEl.append(renderWarehouse()); hideBoot(); return; }
+  if (section() === "epc") { contentEl.append(renderEpc()); hideBoot(); return; }
   const brands = activeBrands();
   if (!brands.length) { contentEl.append(h("div", { class: "loading" }, "Loading cycle count data…")); return; }
   if (!brands.some(b => b.sheet === state.active) && state.active !== "overview") state.active = "overview";
