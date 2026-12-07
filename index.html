@@ -960,6 +960,55 @@
   select.adjsel { padding: 4px 9px; font-size: 12px; }
   .adjrem { width: 26px; height: 26px; font-size: 11.5px; }
 
+/* ---------- count calendar (v2-cal.js, 7 Dec 2026): month view, rows run Friday to Thursday ---------- */
+.v2cal { --cb-iORA: #5b54e8; --cb-SANS: #0e9f8b; --cb-TRT: #e07b10; --cb-MONOLOQ: #2b2f3a; --cb-JUBA: #c2417a; }
+:root[data-theme="dark"] .v2cal { --cb-iORA: #8f8bff; --cb-SANS: #33c9b3; --cb-TRT: #f5a043; --cb-MONOLOQ: #c9cede; --cb-JUBA: #f07aae; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]):not([data-theme="cream"]) .v2cal { --cb-iORA: #8f8bff; --cb-SANS: #33c9b3; --cb-TRT: #f5a043; --cb-MONOLOQ: #c9cede; --cb-JUBA: #f07aae; } }
+.v2cal .cb-iORA { --c: var(--cb-iORA); } .v2cal .cb-SANS { --c: var(--cb-SANS); } .v2cal .cb-TRT { --c: var(--cb-TRT); }
+.v2cal .cb-MONOLOQ { --c: var(--cb-MONOLOQ); } .v2cal .cb-JUBA { --c: var(--cb-JUBA); }
+.v2cal .tone-good { --c: var(--status-good); } .v2cal .tone-low { --c: var(--status-critical); }
+.v2cal .tone-mid { --c: var(--muted); } .v2cal .tone-est { --c: var(--status-warning); }
+.v2cal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.v2cal-head h2 { margin: 0; }
+.v2cal-nav { display: flex; gap: 6px; align-items: center; }
+.v2cal-nav button { height: 32px; min-width: 32px; padding: 0 11px; border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface-1); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer; }
+.v2cal-nav button:hover { background: var(--surface-2); }
+.v2cal-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 12px; font-size: 12.5px; color: var(--muted); }
+.v2cal-legend .lg { display: inline-flex; align-items: center; gap: 6px; }
+.v2cal .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); flex: none; display: inline-block; }
+.v2cal-scroll { overflow-x: auto; }
+.v2cal-grid { display: grid; grid-template-columns: repeat(7, minmax(108px, 1fr)); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; min-width: 760px; }
+.v2cal-grid .dow { padding: 8px 10px; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--surface-2); border-bottom: 1px solid var(--border); }
+.v2cal-grid .day { min-height: 92px; padding: 6px 7px 8px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 4px; background: var(--surface-1); min-width: 0; }
+.v2cal-grid .day:nth-child(7n) { border-right: 0; }
+.v2cal-grid .day:nth-last-child(-n+7) { border-bottom: 0; }
+.v2cal-grid .day.out { background: var(--surface-2); }
+.v2cal-grid .day.out > * { opacity: .45; }
+.v2cal-grid .dn { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--muted); margin-bottom: 2px; }
+.v2cal-grid .day.has .dn { color: var(--ink); font-weight: 600; }
+.v2cal-grid .day.today .num { background: var(--ink); color: var(--page); border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; font-weight: 700; margin: -2px 0 -2px -3px; }
+.v2cal-grid .tlab { font-size: 11px; font-weight: 700; color: var(--ink); }
+.calchip { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 7px; border-radius: 8px; font-size: 11.5px; font-weight: 600; line-height: 1.25;
+  color: var(--ink); background: color-mix(in srgb, var(--c, var(--muted)) 15%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--c, var(--muted)) 35%, transparent);
+  text-align: left; font-family: inherit; min-width: 0; }
+button.calchip { cursor: pointer; }
+button.calchip:hover { background: color-mix(in srgb, var(--c, var(--muted)) 26%, var(--surface-1)); }
+.calchip .cl, .calchip .cs { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.calchip .cs { display: none; }
+.calchip.est { border-style: dashed; }
+.calmore { border: 0; background: none; padding: 1px 2px; color: var(--accent); font-size: 11.5px; font-weight: 600; cursor: pointer; text-align: left; }
+@media (max-width: 760px) {
+  .v2cal-grid { min-width: 0; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .v2cal-grid .dow { padding: 6px 2px; text-align: center; font-size: 11px; }
+  .v2cal-grid .day { min-height: 64px; padding: 4px 3px; gap: 3px; }
+  .v2cal-grid .tlab { display: none; }
+  .calchip { padding: 2px 4px; gap: 3px; font-size: 10px; border-radius: 6px; }
+  .calchip .dot { display: none; }
+  .calchip .cl { display: none; } .calchip .cs { display: block; }
+  .calmore { font-size: 10px; }
+}
   body::after { display: none; }
 </style>
 </head>
@@ -3168,6 +3217,137 @@ function renderEpc() {
   return frag;
 }
 
+/* ============================== v2: COUNT CALENDAR ============================== */
+// A month calendar like a "count schedule": one chip per count on the day it was done, coloured by brand,
+// today circled. Rows run Friday to Thursday so every row is exactly one cycle count week.
+// Used by the Stores Overview (chip = brand, number of stores that day), a brand's page (chip = store and its %)
+// and the Warehouse section (chip = stock take and its last count %).
+const CAL_DAYS = ["Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"];
+const CAL_MAX = 3;                      // chips shown per day before "+N more"
+state.calMonth = {};                    // calendar key -> "YYYY-MM" being shown
+state.calOpen = {};                     // calendar key -> ISO day expanded to show every chip
+
+const calIsoOf = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+const calToday = () => { const t = new Date(); return calIsoOf(t.getFullYear(), t.getMonth(), t.getDate()); };
+// countDate comes as "6 Dec 2026, 8.07PM" (BigQuery feed) or as a sheet value (date serial, d/m/yyyy, 6-Dec-2026)
+function calIso(v) {
+  if (v == null || v === "") return null;
+  const s = String(v).trim();
+  if (/^\d+(\.\d+)?$/.test(s)) { const n = +s; return n > 40000 && n < 60000 ? serialToDate(n).toISOString().slice(0, 10) : null; }
+  let m = /(\d{1,2})[\s-]+([A-Za-z]{3})[A-Za-z]*[\s,-]+(\d{4})/.exec(s);
+  if (m) { const i = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].toLowerCase()); if (i >= 0 && i % 3 === 0) return calIsoOf(+m[3], i / 3, +m[1]); }
+  m = /(\d{4})-(\d{2})-(\d{2})/.exec(s); if (m) return m[0];
+  m = /(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s); if (m) return calIsoOf(+m[3], +m[2] - 1, +m[1]);
+  return null;
+}
+const calBrandClass = b => "cb-" + String(b || "x").replace(/[^A-Za-z0-9]/g, "");
+const calPct = p => p == null ? "" : (p * 100).toFixed(1) + "%";
+
+// events: [{ date: "YYYY-MM-DD", label, short, cls, title, onclick }]
+// opts: { key, title, unit: ["count", "counts"], legend: [[name, cls]], note }
+function v2Calendar(events, opts) {
+  const key = opts.key, today = calToday();
+  const byDay = {};
+  for (const e of events) if (e.date) (byDay[e.date] = byDay[e.date] || []).push(e);
+  // month shown: the one picked with the arrows, else this month (or the newest month with counts if this one is empty)
+  let ym = state.calMonth[key];
+  if (!ym) {
+    ym = today.slice(0, 7);
+    if (!events.some(e => e.date && e.date.startsWith(ym))) { const last = events.map(e => e.date).filter(Boolean).sort().pop(); if (last) ym = last.slice(0, 7); }
+  }
+  const [y, mo] = ym.split("-").map(Number);
+  const first = new Date(Date.UTC(y, mo - 1, 1)), daysIn = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const lead = (first.getUTCDay() + 2) % 7;                 // days before the 1st, counting from Friday
+  const monthName = first.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+  const inMonth = events.filter(e => e.date && e.date.startsWith(ym)).length;
+  const go = delta => { const d = new Date(Date.UTC(y, mo - 1 + delta, 1)); state.calMonth[key] = d.toISOString().slice(0, 7); state.calOpen[key] = null; renderApp(); };
+
+  const grid = h("div", { class: "v2cal-grid", role: "grid", "aria-label": opts.title + ", " + monthName });
+  for (const d of CAL_DAYS) grid.append(h("div", { class: "dow", role: "columnheader" }, d));
+  const cells = Math.ceil((lead + daysIn) / 7) * 7;
+  for (let i = 0; i < cells; i++) {
+    const dn = i - lead + 1, inside = dn >= 1 && dn <= daysIn;
+    const date = calIsoOf(y, mo - 1, dn), day = new Date(date + "T00:00:00Z");
+    const list = byDay[date] || [];
+    const open = state.calOpen[key] === date;
+    const shown = open ? list : list.slice(0, CAL_MAX);
+    const cell = h("div", { class: "day" + (inside ? "" : " out") + (date === today ? " today" : "") + (list.length ? " has" : ""), role: "gridcell" },
+      h("div", { class: "dn" }, h("span", { class: "num" }, String(day.getUTCDate())), date === today ? h("span", { class: "tlab" }, "Today") : null));
+    for (const e of shown) {
+      const chip = h(e.onclick ? "button" : "span", { class: "calchip " + (e.cls || ""), type: e.onclick ? "button" : null, title: e.title || e.label, onclick: e.onclick || null },
+        h("i", { class: "dot" }), h("span", { class: "cl" }, e.label), h("span", { class: "cs" }, e.short || e.label));
+      cell.append(chip);
+    }
+    if (list.length > CAL_MAX) cell.append(h("button", { type: "button", class: "calmore", onclick: () => { state.calOpen[key] = open ? null : date; renderApp(); } },
+      open ? "Show less" : "+" + (list.length - CAL_MAX) + " more"));
+    grid.append(cell);
+  }
+
+  const legend = h("div", { class: "v2cal-legend" }, (opts.legend || []).map(([n, cls]) => h("span", { class: "lg " + cls }, h("i", { class: "dot" }), n)));
+  const nav = h("div", { class: "v2cal-nav" },
+    h("button", { type: "button", title: "Previous month", "aria-label": "Previous month", onclick: () => go(-1) }, "\u2039"),
+    h("button", { type: "button", class: "today", onclick: () => { state.calMonth[key] = today.slice(0, 7); state.calOpen[key] = null; renderApp(); } }, "Today"),
+    h("button", { type: "button", title: "Next month", "aria-label": "Next month", onclick: () => go(1) }, "\u203a"));
+  return h("section", { class: "card v2cal" },
+    h("div", { class: "v2cal-head" },
+      h("div", null, h("h2", null, opts.title),
+        h("div", { class: "h2sub" }, monthName + " \u00b7 " + inMonth + " " + (inMonth === 1 ? opts.unit[0] : opts.unit[1]) + (opts.note ? " \u00b7 " + opts.note : ""))),
+      nav),
+    legend,
+    h("div", { class: "v2cal-scroll" }, grid));
+}
+
+// Stores, Overview: one chip per brand per day = how many stores that brand counted that day.
+// Stores, a brand's page: one chip per store, coloured by its result (green / normal / red, same rules as the table).
+function v2StoreCalendar(brand) {
+  const brands = brand ? [brand] : activeBrands();
+  const seen = new Set(), perDay = {};
+  for (const b of brands) for (const w of b.weeks) for (const s of w.stores) {
+    if (s.pct == null && !s.est) continue;
+    const date = calIso(s.countDate); if (!date) continue;
+    const k = b.sheet + "|" + s.store + "|" + date; if (seen.has(k)) continue; seen.add(k);
+    (perDay[date + "|" + b.sheet] = perDay[date + "|" + b.sheet] || { date, b, stores: [] }).stores.push(s);
+  }
+  const events = [];
+  if (brand) {
+    for (const { date, stores } of Object.values(perDay)) for (const s of stores.sort((a, c) => (a.store < c.store ? -1 : 1))) {
+      const tone = s.pct == null ? "est" : isLow(s.pct) ? "low" : isHigh(s.pct) ? "good" : "mid";
+      events.push({ date, label: s.store + " " + (s.pct == null ? "\u2026" : calPct(s.pct)), short: s.store, cls: "tone-" + tone + (s.est ? " est" : ""),
+        title: s.store + " \u00b7 " + (s.pct == null ? "count in progress" : calPct(s.pct)) + (s.countDate ? " \u00b7 " + s.countDate : "") + (s.est ? " (provisional)" : "") });
+    }
+  } else {
+    for (const { date, b, stores } of Object.values(perDay)) {
+      const n = stores.length;
+      events.push({ date, label: b.name + " \u00b7 " + n + " store" + (n === 1 ? "" : "s"), short: b.sheet === "MONOLOQ" ? "MNQ " + n : (b.sheet === "SANS" ? "S&S " : b.sheet + " ") + n,
+        cls: calBrandClass(b.sheet),
+        title: b.name + ", " + n + " store" + (n === 1 ? "" : "s") + ": " + stores.map(s => s.store + (s.pct != null ? " " + calPct(s.pct) : " (in progress)")).join(", ") + ". Select to open " + b.name + ".",
+        onclick: () => { state.active = b.sheet; localStorage.setItem("cc.tab", b.sheet); renderApp(); } });
+    }
+    events.sort((a, c) => (a.cls < c.cls ? -1 : 1));
+  }
+  return v2Calendar(events, {
+    key: "st|" + state.country + "|" + (brand ? brand.sheet : "all"),
+    title: brand ? brand.name + " count calendar" : "Count calendar",
+    unit: brand ? ["store count", "store counts"] : ["brand-day", "brand-days"],
+    legend: brand ? [["Good, " + state.greenT + "% or more", "tone-good"], ["Between", "tone-mid"], ["Low, " + state.lowT + "% or less", "tone-low"]]
+                  : brands.map(b => [b.name, calBrandClass(b.sheet)]),
+    note: brand ? "each chip is one store, on the day it was counted" : "colour shows the brand; select a chip to open it",
+  });
+}
+
+// Warehouse: one chip per stock take on its date, with the last count's %.
+function v2WhCalendar(takes) {
+  const events = takes.map(t => {
+    const p = whLastPct(t);
+    return { date: t.date, label: whBrandName(t.brand) + (p != null ? " \u00b7 " + p.toFixed(1) + "%" : ""), short: t.brand === "MONOLOQ" ? "MNQ" : t.brand === "SANS" ? "S&S" : t.brand,
+      cls: calBrandClass(t.brand), title: whBrandName(t.brand) + " warehouse stock take, " + whDate(t.date) + (p != null ? ", last count " + p.toFixed(1) + "%" : "") + ". Select to open it below.",
+      onclick: () => { state.whSel = t.id; renderApp(); const r = document.querySelector(".whrow.on"); if (r) r.scrollIntoView({ behavior: "smooth", block: "center" }); } };
+  });
+  const brands = [...new Set(Object.keys(BRAND_NAMES).concat(takes.map(t => t.brand)))];
+  return v2Calendar(events, { key: "wh|" + state.country, title: "Stock take calendar", unit: ["stock take", "stock takes"],
+    legend: brands.map(b => [whBrandName(b), calBrandClass(b)]), note: "colour shows the brand; select one to open it" });
+}
+
 /* ============================== v2: WAREHOUSE STOCK TAKE ============================== */
 // One stock take = one brand in one country, counted in rounds (Count 1, 2, 3…). The four adjustment
 // numbers are typed in by hand for now. Data: Firestore whData/{country} (from BigQuery) and whAdjustments.
@@ -3265,6 +3445,13 @@ function renderWarehouse() {
     kpi("Accuracy after the last count", last == null ? "—" : [last.toFixed(1), h("span", { class: "unit" }, "%")], t0.counts[0] != null ? "Count 1 was " + t0.counts[0].toFixed(1) + "%" : "Count 1 not loaded yet"),
     kpi("Still missing", num(t0.missing), t0.unexpected != null ? num(t0.unexpected) + " unexpected items found" : "after the last count"),
     kpi("Adjustment", h("span", { "data-whchip": whAdjId(t0) }, whChip(a0.status)), takes.length + " stock take" + (takes.length === 1 ? "" : "s") + " listed")));
+
+  // month calendar (v2-cal.js): each stock take on its date, coloured by brand
+  // with a "Hide calendar" button, same as on the Stores pages (in memory only: a reload or sign-out shows it again)
+  const whHid = (state.v2hide = state.v2hide || {})[state.country + "|wh"] || (state.v2hide[state.country + "|wh"] = {});
+  frag.append(h("div", { class: "v2bar" }, h("button", { type: "button", "aria-pressed": String(!!whHid.cal), title: (whHid.cal ? "Show " : "Hide ") + "the stock take calendar",
+    onclick: () => { whHid.cal = !whHid.cal; renderApp(); } }, (whHid.cal ? "▾ Show " : "▴ Hide ") + "calendar")));
+  if (!whHid.cal) frag.append(v2WhCalendar(takes));
 
   // which brand was counted when: the last 8 weeks
   const end = whWeek(new Date().toISOString().slice(0, 10)), weeks = [];
@@ -3465,14 +3652,19 @@ function v2Layout(brand) {
   // the brand graphs belong to the Overview only: a brand's own page already has its trend chart further down
   const bar = h("div", { class: "v2bar" },
     brand ? null : toggle("graphs", hideGraphs, "graphs", "the brand trend graphs"),
+    toggle("cal", !!hid.cal, "calendar", "the count calendar"),
     toggle("filters", hideFilters, "filters", "the Period / Sort / Colours bar"));
   top.after(bar);
   let last = bar;
   if (!brand && !hideGraphs) { const cards = v2BrandCards(per, null); last.after(cards); last = cards; }
+  // month calendar (v2-cal.js): Overview = brands per day, under the brand cards; a brand's page = its stores, under the weekly table
+  // "Hide calendar" works like the other two: per tab, in memory only (a reload or sign-out shows it again)
+  const cal = hid.cal ? document.createComment("calendar hidden") : v2StoreCalendar(brand || null);
+  if (!brand) { last.after(cal); last = cal; }
   if (hideFilters) filtersEl.remove(); else { last.after(filtersEl); last = filtersEl; }
   if (brand) {
     const wk = contentEl.querySelector(".matrix-scroll.weekly"), sec = wk && wk.closest("section.card");
-    if (sec) last.after(sec);
+    if (sec) { last.after(sec); sec.after(cal); } else last.after(cal);
     // balanced table: columns may grow to a comfortable width, never stretch across the whole card when only a few weeks show
     const tb = contentEl.querySelector("table.matrix");
     if (tb) tb.style.maxWidth = (116 + (tb.querySelectorAll("thead th").length - 1) * 108) + "px";
